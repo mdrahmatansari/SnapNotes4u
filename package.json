@@ -1,0 +1,29 @@
+{
+  "name": "youtube-video-to-image-pdf-generator",
+  "version": "1.0.0",
+  "description": "YouTube Video to Image PDF Generator - Extract scene-change frames via FFmpeg/Live Capture, analyze frames, and export visual A4 PDF study notes.",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "build:pages": "node -e \"const fs=require('fs'),p=require('path');fs.mkdirSync('dist',{recursive:true});for(const f of ['index.html','style.css','script.js'])fs.copyFileSync(f,p.join('dist',f));console.log('Cloudflare Pages bundle ready in ./dist');\""
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "ffmpeg-static": "^5.3.0",
+    "ffprobe-static": "^3.1.0",
+    "helmet": "^8.0.0",
+    "multer": "^2.5.0",
+    "puppeteer-core": "^26.0.0",
+    "sharp": "^0.35.6",
+    "tesseract.js": "^7.0.0",
+    "youtubei.js": "^13.0.0"
+  }
+}

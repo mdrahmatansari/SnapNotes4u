@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SnapNotes — YouTube Video to Image PDF</title>
+  <meta name="description" content="Extract important screenshots, slides, diagrams and formulas from supported videos using scene-change detection and export a formatted A4 PDF.">
+  <link rel="icon" href="data:,">
+  <meta name="api-base-url" content="">
+
+  <!-- Theme FOUC prevention -->
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var savedScheme = localStorage.getItem('color-scheme');
+      if (savedScheme === 'light' || savedScheme === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+      }
+    } catch (e) {}
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js" defer></script>
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- Navbar -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="14" rx="2"/>
+            <path d="M8 21h8"/>
+            <path d="M12 17v4"/>
+            <polygon points="10 7 15 10 10 13 10 7" fill="currentColor" stroke="none"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>SnapNotes</strong>
+          <span class="brand-badge">PDF</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary navigation">
+        <a href="#studio" class="nav-link">Workspace</a>
+        <a href="#how-to-use" class="nav-link">How to Use</a>
+        <a href="#gallery-section" class="nav-link">Gallery &amp; PDF</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Toggle color theme" title="Switch light or dark theme">
+          <span class="theme-option theme-option--to-dark">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+            <span class="visually-hidden">Switch to dark theme</span>
+          </span>
+          <span class="theme-option theme-option--to-light">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="5"/>
+              <line x1="12" y1="1" x2="12" y2="3"/>
+              <line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/>
+              <line x1="21" y1="12" x2="23" y2="12"/>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+            <span class="visually-hidden">Switch to light theme</span>
+          </span>
+        </button>
+
+        <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open navigation menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"/>
+            <line x1="4" y1="12" x2="20" y2="12"/>
+            <line x1="4" y1="17" x2="20" y2="17"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-nav" class="mobile-nav" hidden>
+      <a href="#studio" class="mobile-nav-link">Workspace</a>
+      <a href="#how-to-use" class="mobile-nav-link">How to Use</a>
+      <a href="#gallery-section" class="mobile-nav-link">Gallery &amp; PDF</a>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- Hero & YouTube URL Workspace -->
+    <section id="studio" class="hero-section">
+      <div class="container hero-container" id="top">
+        <div class="hero-copy">
+          <p class="eyebrow">SnapNotes · Video to Image PDF</p>
+          <h1 class="hero-title">Turn Long Video Lectures into Clean Screenshot PDFs</h1>
+          <p class="hero-subtitle">
+            Paste a YouTube link once. The app scans the full video in the background, captures pure video frames without player overlays, and compiles them into a print-ready A4 PDF.
+          </p>
+        </div>
+
+        <div class="studio-card">
+          <div class="studio-card-bar">
+            <div class="studio-bar-title">
+              <span class="status-indicator" aria-hidden="true"></span>
+              <span>Automated Capture Workspace</span>
+            </div>
+            <span class="studio-bar-meta">A4 PDF Builder · 0 External APIs</span>
+          </div>
+
+          <div class="studio-card-body">
+            <form id="analyze-form" novalidate>
+              <div class="url-field-group">
+                <div class="label-row">
+                  <label for="youtube-url" class="field-label">YouTube Video URL</label>
+                  <span id="url-hint" class="field-hint">Full video screenshots are captured automatically — no manual playback needed</span>
+                </div>
+
+                <div class="url-input-action-row">
+                  <div class="url-input-wrap">
+                    <span class="input-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                      </svg>
+                    </span>
+                    <input
+                      type="url"
+                      id="youtube-url"
+                      name="youtubeUrl"
+                      class="url-input"
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      autocomplete="off"
+                      spellcheck="false"
+                      required
+                      aria-describedby="url-hint"
+                      data-error="url-error"
+                    >
+                    <div class="input-inline-actions">
+                      <button type="button" id="paste-url-btn" class="ghost-chip-btn">Paste</button>
+                      <button type="button" id="clear-url-btn" class="ghost-chip-btn" hidden>Clear</button>
+                    </div>
+                  </div>
+
+                  <button type="submit" id="analyze-btn" class="btn-primary">
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                    <span class="btn-label">Extract Screenshots</span>
+                  </button>
+                </div>
+
+                <div id="url-error" class="error-msg" role="alert">
+                  <span role="img" aria-label="Error">&#9888;</span>
+                  <span id="url-error-text">Please enter a valid YouTube video URL.</span>
+                </div>
+              </div>
+            </form>
+
+            <!-- Automated Extraction Settings -->
+            <div id="extraction-settings" class="extraction-settings-grid">
+              <div class="field-box">
+                <label for="extraction-mode" class="option-label">Screenshot Trigger Mode</label>
+                <select id="extraction-mode" class="select-input">
+                  <option value="30" selected>Every 30 seconds (Fast 1-hr video scan)</option>
+                  <option value="scene_ai">Smart Screen-Change Detection (On slide change)</option>
+                  <option value="5">Every 5 seconds</option>
+                  <option value="10">Every 10 seconds</option>
+                  <option value="60">Every 1 minute</option>
+                  <option value="custom">Custom interval (seconds)</option>
+                </select>
+              </div>
+
+              <div class="field-box" id="custom-interval-box" hidden>
+                <label for="custom-interval-sec" class="option-label">Custom Interval (sec)</label>
+                <input type="number" id="custom-interval-sec" class="text-input" min="2" max="600" value="15">
+              </div>
+
+              <div class="field-box">
+                <label for="image-quality" class="option-label">Screenshot Quality</label>
+                <select id="image-quality" class="select-input">
+                  <option value="original">Original Quality (Lossless PNG)</option>
+                  <option value="high" selected>High Quality (Sharp JPEG 90%)</option>
+                  <option value="compact">Compact (Optimized JPEG)</option>
+                </select>
+              </div>
+
+              <div class="field-box">
+                <label for="max-frames" class="option-label">Video Coverage</label>
+                <select id="max-frames" class="select-input">
+                  <option value="0" selected>Full Video (All Screenshots in 1 Go)</option>
+                  <option value="60">First 60 frames</option>
+                  <option value="150">First 150 frames</option>
+                  <option value="300">First 300 frames</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Video Info Preview Card (shown after Analyze Video) -->
+            <div id="video-preview-card" class="video-info-strip" hidden>
+              <div class="video-info-thumb">
+                <img id="video-thumbnail" src="" alt="Video cover thumbnail">
+                <span class="thumb-note-tag">Cover Thumbnail</span>
+                <span id="video-duration" class="duration-badge">00:00</span>
+              </div>
+              <div class="video-info-details">
+                <h2 id="video-title" class="video-info-title">Video Title</h2>
+                <p id="video-channel" class="video-info-channel">Channel Name</p>
+                <div class="video-info-actions">
+                  <a id="video-external-link" href="#" target="_blank" rel="noopener noreferrer" class="watch-link">Open on YouTube &rarr;</a>
+                  <span class="compliance-pill">Auto-capturing video screenshots</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Extraction Progress Bar -->
+            <div id="extraction-progress-panel" class="progress-panel" aria-live="polite" hidden>
+              <div class="progress-header">
+                <div class="progress-title-wrap">
+                  <span class="pulse-dot" aria-hidden="true"></span>
+                  <strong id="extraction-stage">Preparing extraction...</strong>
+                </div>
+                <div style="display:flex;align-items:center;gap:0.75rem;">
+                  <span id="extraction-percent" class="progress-percent">0%</span>
+                  <button type="button" id="progress-cancel-btn" class="ghost-chip-btn btn-danger-outline">Cancel</button>
+                </div>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="extraction-progress-track">
+                <div class="progress-fill" id="extraction-progress-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <!-- Global Error Banner -->
+            <div id="error-banner" class="error-banner" role="alert" hidden>
+              <div class="error-banner-body">
+                <strong id="error-banner-title" class="error-banner-title">Error</strong>
+                <p id="error-banner-msg" class="error-banner-msg"></p>
+              </div>
+              <button type="button" id="dismiss-error-btn" class="icon-close-btn" aria-label="Dismiss error">&times;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Extracted Image Gallery & PDF Studio -->
+    <section id="gallery-section" class="gallery-section" hidden>
+      <div class="container">
+        <!-- Gallery Controls Bar -->
+        <div class="gallery-header-card">
+          <div class="gallery-title-group">
+            <p class="eyebrow">Step 3 · Review &amp; Organize Screenshots</p>
+            <h2>Extracted Frames Gallery</h2>
+            <p id="gallery-count-summary" class="gallery-summary">0 of 0 frames selected</p>
+          </div>
+
+          <div class="gallery-toolbar">
+            <button type="button" id="select-all-btn" class="btn-secondary">Select All</button>
+            <button type="button" id="deselect-all-btn" class="btn-secondary">Deselect All</button>
+
+            <div class="lang-inline-wrap">
+              <label for="analysis-language" class="visually-hidden">Analysis Language</label>
+              <select id="analysis-language" class="select-input select-compact">
+                <option value="en" selected>Analyze in English</option>
+                <option value="hi">Analyze in Hindi (हिन्दी)</option>
+              </select>
+            </div>
+
+            <button type="button" id="analyze-all-frames-btn" class="btn-primary">
+              <span class="btn-spinner" aria-hidden="true"></span>
+              <span class="btn-label">Analyze Selected Frames</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Dynamic Gallery Grid -->
+        <div id="gallery-grid" class="gallery-grid"></div>
+
+        <!-- PDF Builder Studio -->
+        <section class="pdf-studio-card" aria-label="PDF Generator Settings">
+          <div class="pdf-studio-header">
+            <div>
+              <p class="eyebrow">Step 4 · Image PDF Export</p>
+              <h2>PDF Page Layout &amp; Export</h2>
+              <p class="panel-desc">Creates a clean A4 PDF containing your extracted video screenshots (with optional cover/notes mode if needed).</p>
+            </div>
+          </div>
+
+          <div class="pdf-options-grid">
+            <div class="field-box">
+              <label for="pdf-content-mode" class="option-label">PDF Content</label>
+              <select id="pdf-content-mode" class="select-input">
+                <option value="images_only" selected>Images Only (Pure Screenshots PDF)</option>
+                <option value="with_notes">Images + Cover Page, TOC &amp; Notes</option>
+              </select>
+            </div>
+
+            <div class="field-box">
+              <label for="pdf-orientation" class="option-label">Page Orientation</label>
+              <select id="pdf-orientation" class="select-input">
+                <option value="auto" selected>Auto (Landscape for 1/page, Portrait for grid)</option>
+                <option value="landscape">Landscape (Best for full-width video)</option>
+                <option value="portrait">Portrait (Standard vertical A4)</option>
+              </select>
+            </div>
+
+            <div class="field-box">
+              <label for="pdf-custom-title" class="option-label">PDF File Name / Title</label>
+              <input type="text" id="pdf-custom-title" class="text-input" placeholder="Video Screenshots PDF">
+            </div>
+
+            <div class="field-box">
+              <label for="pdf-layout" class="option-label">PDF Page Layout</label>
+              <select id="pdf-layout" class="select-input">
+                <option value="1" selected>1 image per page</option>
+                <option value="2">2 images per page</option>
+                <option value="4">4 images per page</option>
+                <option value="custom">Custom layout</option>
+              </select>
+            </div>
+
+            <div class="field-box" id="custom-layout-box" hidden>
+              <label for="pdf-custom-per-page" class="option-label">Images Per Page (Custom)</label>
+              <select id="pdf-custom-per-page" class="select-input">
+                <option value="1">1 per page</option>
+                <option value="2">2 per page</option>
+                <option value="3">3 per page</option>
+                <option value="4" selected>4 per page</option>
+                <option value="6">6 per page</option>
+              </select>
+            </div>
+
+            <div class="field-box">
+              <label for="pdf-optimization" class="option-label">PDF File Size Optimization</label>
+              <select id="pdf-optimization" class="select-input">
+                <option value="high">High Resolution (Crisp Print)</option>
+                <option value="balanced" selected>Balanced (Recommended)</option>
+                <option value="compact">Compact (Smallest File Size)</option>
+              </select>
+            </div>
+
+            <div class="field-box">
+              <label for="pdf-language" class="option-label">PDF Language</label>
+              <select id="pdf-language" class="select-input">
+                <option value="en" selected>English</option>
+                <option value="hi">Hindi (हिन्दी Unicode)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pdf-export-bar">
+            <div id="pdf-ready-status" class="pdf-ready-status">
+              Select frames above and click <strong>Generate PDF</strong> to compile your A4 document.
+            </div>
+            <div class="pdf-export-buttons">
+              <button type="button" id="generate-pdf-btn" class="btn-primary">
+                <span class="btn-spinner" aria-hidden="true"></span>
+                <span class="btn-label">Generate PDF</span>
+              </button>
+              <button type="button" id="download-pdf-btn" class="btn-secondary" disabled>
+                Download PDF
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- How to Use Section -->
+    <section id="how-to-use" class="how-section" aria-labelledby="how-to-use-heading">
+      <div class="container">
+        <div class="how-section-head">
+          <div>
+            <p class="eyebrow">How to Use</p>
+            <h2 id="how-to-use-heading" class="section-heading">Four Steps from Video URL to Printable PDF</h2>
+          </div>
+          <p class="section-lead">
+            Designed for lectures, whiteboard classes, and coding tutorials. No manual screenshotting or screen-recording setup needed.
+          </p>
+        </div>
+
+        <ol class="how-steps-grid">
+          <li class="how-step-card">
+            <div class="how-step-top">
+              <span class="step-index">STEP 01</span>
+              <span class="step-tag">Input</span>
+            </div>
+            <div class="how-step-body">
+              <h3>Paste the YouTube Link</h3>
+              <p>Copy any lecture or tutorial URL into the box above and click <strong>Paste</strong>. Keep <em>Every 30 seconds</em> and <em>Full Video</em> selected for fast complete coverage.</p>
+            </div>
+            <div class="how-step-foot">Supports youtube.com &amp; youtu.be</div>
+          </li>
+
+          <li class="how-step-card">
+            <div class="how-step-top">
+              <span class="step-index">STEP 02</span>
+              <span class="step-tag">Auto Capture</span>
+            </div>
+            <div class="how-step-body">
+              <h3>Click Extract Screenshots</h3>
+              <p>The app automatically scans the video in parallel and captures clean <code>&lt;video&gt;</code> frames while hiding YouTube controls, watermarks, and overlays.</p>
+            </div>
+            <div class="how-step-foot">Runs hands-free in background</div>
+          </li>
+
+          <li class="how-step-card">
+            <div class="how-step-top">
+              <span class="step-index">STEP 03</span>
+              <span class="step-tag">Review</span>
+            </div>
+            <div class="how-step-body">
+              <h3>Check &amp; Filter Gallery</h3>
+              <p>Every frame appears with its exact video timestamp. Preview full-resolution slides or uncheck repeat screenshots you do not want in the PDF.</p>
+            </div>
+            <div class="how-step-foot">Exact timestamp on every shot</div>
+          </li>
+
+          <li class="how-step-card">
+            <div class="how-step-top">
+              <span class="step-index">STEP 04</span>
+              <span class="step-tag">Export</span>
+            </div>
+            <div class="how-step-body">
+              <h3>Generate &amp; Download PDF</h3>
+              <p>Keep <strong>Images Only</strong> selected for pure visual pages, choose 1, 2, 4, or 6 frames per A4 sheet, and click <strong>Generate PDF</strong> to download.</p>
+            </div>
+            <div class="how-step-foot">Assembled locally in browser</div>
+          </li>
+        </ol>
+
+        <div class="how-extras-grid">
+          <div class="guide-panel">
+            <p class="eyebrow">Recommended Presets</p>
+            <h3 class="guide-panel-title">Best Settings by Video Type</h3>
+            <dl class="preset-list">
+              <div class="preset-row">
+                <dt>1-Hour Classroom Lecture</dt>
+                <dd>Trigger: <code>Every 30 seconds</code> · Coverage: <code>Full Video</code> · Layout: <code>2 per page</code></dd>
+              </div>
+              <div class="preset-row">
+                <dt>Slides, Code &amp; Diagrams</dt>
+                <dd>Trigger: <code>Smart Screen-Change</code> · Quality: <code>Original PNG</code> · Layout: <code>1 per page</code></dd>
+              </div>
+              <div class="preset-row">
+                <dt>Quick Revision Booklet</dt>
+                <dd>Content: <code>Images Only</code> · Orientation: <code>Auto</code> · Layout: <code>4 per page</code></dd>
+              </div>
+            </dl>
+          </div>
+
+          <section class="guide-panel faq-accordion" aria-labelledby="tips-heading">
+            <p class="eyebrow">Common Questions</p>
+            <h3 id="tips-heading" class="guide-panel-title">Before You Start</h3>
+
+            <details class="faq-item" open>
+              <summary class="faq-summary">How long does a 1-hour video take?</summary>
+              <div class="faq-answer">
+                With the default <strong>Every 30 seconds</strong> interval and parallel background workers, a 1-hour lecture typically finishes extracting all screenshots in just a few minutes—without needing to watch it live.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary class="faq-summary">Are player buttons or page chrome included?</summary>
+              <div class="faq-answer">
+                No. Capture targets only the video frame itself and hides YouTube controls, channel logos, and end cards so your PDF stays clean.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary class="faq-summary">Does this require any AI API key or paid plan?</summary>
+              <div class="faq-answer">
+                No API keys or sign-ups are required. Frame capture, optional local OCR, and A4 PDF generation run completely without external AI services.
+              </div>
+            </details>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>SnapNotes</strong>
+        <p>Automated YouTube frame capture &amp; A4 image PDF builder.</p>
+      </div>
+      <nav class="footer-links" aria-label="Site information">
+        <button type="button" class="footer-link-btn" data-modal="modal-about">About</button>
+        <button type="button" class="footer-link-btn" data-modal="modal-contact">Contact</button>
+        <button type="button" class="footer-link-btn" data-modal="modal-privacy">Privacy Policy</button>
+        <button type="button" class="footer-link-btn" data-modal="modal-terms">Terms</button>
+      </nav>
+    </div>
+  </footer>
+
+  <!-- Full-Resolution Image Preview & Analysis Editor Lightbox -->
+  <dialog id="modal-preview" class="app-dialog app-dialog--wide" closedby="any" aria-labelledby="preview-modal-title">
+    <div class="dialog-card">
+      <div class="dialog-header">
+        <h2 id="preview-modal-title">Screenshot Preview</h2>
+        <button type="button" class="icon-close-btn" data-close-dialog aria-label="Close preview">&times;</button>
+      </div>
+      <div class="dialog-body preview-modal-body">
+        <div class="preview-image-frame">
+          <img id="preview-modal-img" src="" alt="Full resolution extracted video screenshot">
+        </div>
+        <div class="preview-details-pane">
+          <div class="preview-meta-row">
+            <span id="preview-timestamp-badge" class="meta-tag">00:00</span>
+            <span id="preview-resolution-badge" class="meta-tag">1280x720</span>
+            <span id="preview-reason-badge" class="meta-tag">Scene change</span>
+          </div>
+
+          <label class="option-label" for="edit-frame-desc">Image Description</label>
+          <textarea id="edit-frame-desc" rows="3" class="text-input"></textarea>
+
+          <label class="option-label" for="edit-frame-text">Visible Text</label>
+          <textarea id="edit-frame-text" rows="3" class="text-input"></textarea>
+
+          <label class="option-label" for="edit-frame-formula">Formula / Diagram Explanation</label>
+          <textarea id="edit-frame-formula" rows="2" class="text-input"></textarea>
+
+          <label class="option-label" for="edit-frame-points">Key Learning Points (one per line)</label>
+          <textarea id="edit-frame-points" rows="3" class="text-input"></textarea>
+        </div>
+      </div>
+      <div class="dialog-footer preview-modal-footer">
+        <button type="button" id="preview-analyze-btn" class="btn-secondary">Re-analyze Frame</button>
+        <button type="button" id="preview-save-btn" class="btn-primary">Save Changes</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Legal / Info Modals -->
+  <dialog id="modal-about" class="app-dialog" closedby="any" aria-labelledby="modal-about-title">
+    <div class="dialog-card">
+      <div class="dialog-header">
+        <h2 id="modal-about-title">About</h2>
+        <button type="button" class="icon-close-btn" data-close-dialog aria-label="Close">&times;</button>
+      </div>
+      <div class="dialog-body">
+        <p><strong>SnapNotes</strong> extracts real video frames automatically from supported YouTube videos, lets you review crisp timestamps in the gallery, and exports clean A4 image PDF study notes.</p>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn-secondary" data-close-dialog>Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="modal-contact" class="app-dialog" closedby="any" aria-labelledby="modal-contact-title">
+    <div class="dialog-card">
+      <div class="dialog-header">
+        <h2 id="modal-contact-title">Contact &amp; Engine Status</h2>
+        <button type="button" class="icon-close-btn" data-close-dialog aria-label="Close">&times;</button>
+      </div>
+      <div class="dialog-body">
+        <p>Backend status: <span id="modal-api-status">Checking...</span></p>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn-secondary" data-close-dialog>Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="modal-privacy" class="app-dialog" closedby="any" aria-labelledby="modal-privacy-title">
+    <div class="dialog-card">
+      <div class="dialog-header">
+        <h2 id="modal-privacy-title">Privacy Policy</h2>
+        <button type="button" class="icon-close-dialog" data-close-dialog aria-label="Close">&times;</button>
+      </div>
+      <div class="dialog-body">
+        <p>Uploaded videos and extracted frames are stored temporarily in server memory/temp space solely for your active session and automatically purged after expiration. PDF assembly happens locally in your browser.</p>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn-secondary" data-close-dialog>Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="modal-terms" class="app-dialog" closedby="any" aria-labelledby="modal-terms-title">
+    <div class="dialog-card">
+      <div class="dialog-header">
+        <h2 id="modal-terms-title">Terms &amp; Copyright Compliance</h2>
+        <button type="button" class="icon-close-dialog" data-close-dialog aria-label="Close">&times;</button>
+      </div>
+      <div class="dialog-body">
+        <p>Only process videos you own, have permission to analyze, or are licensed for educational study. This tool does not bypass DRM or download restricted YouTube media streams.</p>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn-secondary" data-close-dialog>Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
