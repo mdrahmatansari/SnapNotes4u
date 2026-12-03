@@ -786,14 +786,16 @@ app.get('/api/health', (_req, res) => {
 function findBrowserExecutable() {
   const candidates = [
     process.env.CHROME_PATH,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
     path.join(os.homedir(), 'AppData', 'Local', 'Google', 'Chrome', 'Application', 'chrome.exe'),
     'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-    '/usr/bin/google-chrome',
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
   ].filter(Boolean);
 
@@ -808,6 +810,12 @@ const OVERLAY_HIDE_CSS =
 
 async function setupLightweightPage(browser, vpWidth, vpHeight) {
   const page = await browser.newPage();
+  await page.setUserAgent(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+  );
+  await page.evaluateOnNewDocument(() => {
+    Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+  });
   await page.setViewport({ width: vpWidth, height: vpHeight, deviceScaleFactor: 1 });
   await page.setRequestInterception(true);
   page.on('request', (req) => {
@@ -845,7 +853,7 @@ async function loadYouTubeWindowAt(page, videoId, startSec, job) {
   if (pageState.botGate) {
     throw new AppError(
       'VIDEO_RESTRICTED',
-      'YouTube requested sign-in verification on this network. Please use Live Tab Capture or Upload Video File instead.',
+      'YouTube blocked automated playback from this cloud server IP ("Sign in to confirm you are not a bot"). Run SnapNotes locally or configure a residential proxy.',
       403
     );
   }
@@ -920,7 +928,7 @@ async function runBrowserYouTubeCaptureJob(job) {
   if (!executablePath) {
     throw new AppError(
       'BROWSER_NOT_FOUND',
-      'Chrome or Edge was not found on this server. Please use Upload Video File (FFmpeg) or Live Tab Capture.',
+      'Chromium/Chrome was not found on this server. Set CHROME_PATH or deploy using the included Dockerfile (Docker runtime).',
       501
     );
   }
@@ -930,13 +938,22 @@ async function runBrowserYouTubeCaptureJob(job) {
   await fsp.mkdir(finalDir, { recursive: true });
 
   job.progress = 5;
-  job.stage = 'Starting fast multi-tab YouTube video scanner...';
+  job.stage = 'Starting automated YouTube video scanner...';
   job.updatedAt = Date.now();
 
   const browser = await puppeteer.launch({
     executablePath,
     headless: 'new',
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--mute-audio', '--autoplay-policy=no-user-gesture-required']
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-gpu',
+      '--disable-extensions',
+      '--disable-blink-features=AutomationControlled',
+      '--mute-audio',
+      '--autoplay-policy=no-user-gesture-required'
+    ]
   });
   job.activeBrowser = browser;
 
@@ -1021,7 +1038,17 @@ async function runBrowserYouTubeCaptureJob(job) {
       }
 
       let doneTargets = 1;
-      const concurrency = Math.min(6, Math.max(1, batches.length));
+      const totalMemMb = Math.round(os.totalmem() / (1024 * 1024));
+      const envTabs = Number(process.env.MAX_CAPTURE_TABS);
+      const maxAllowedTabs =
+        Number.isFinite(envTabs) && envTabs >= 1
+          ? Math.min(6, Math.floor(envTabs))
+          : totalMemMb <= 768
+          ? 1
+          : totalMemMb <= 1800
+          ? 2
+          : 6;
+      const concurrency = Math.min(maxAllowedTabs, Math.max(1, batches.length));
 
       const runWorker = async (existingPage = null) => {
         let page = existingPage || (await setupLightweightPage(browser, vpWidth, vpHeight));
@@ -1699,8 +1726,8 @@ app.use((err, _req, res, _next) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`YouTube Video to Image PDF Generator running on http://localhost:${PORT}`);
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`SnapNotes running on http://0.0.0.0:${PORT}`);
   });
 }
 

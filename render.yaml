@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: snapnotes4u
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CHROME_PATH
+        value: /usr/bin/chromium
+      - key: MAX_CAPTURE_TABS
+        value: "1"
