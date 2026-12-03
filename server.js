@@ -46,29 +46,55 @@ const allowedOrigins = (process.env.CORS_ORIGIN || '')
   .map((o) => o.trim())
   .filter(Boolean);
 
+function isOriginAllowed(origin, req) {
+  if (!origin || (!IS_PROD && origin === 'null')) return true;
+
+  // Always allow same-origin requests (browsers send Origin header on same-origin POST/fetch)
+  const reqHost = String(req.get('x-forwarded-host') || req.get('host') || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (reqHost) {
+    try {
+      if (new URL(origin).host.toLowerCase() === reqHost) return true;
+    } catch {}
+  }
+
+  if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) return true;
+
+  if (!IS_PROD && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+    return true;
+  }
+
+  if (
+    allowedOrigins.some((pattern) => {
+      if (!pattern.startsWith('https://*.')) return false;
+      const suffix = pattern.slice('https://*'.length);
+      return origin.startsWith('https://') && origin.endsWith(suffix);
+    })
+  ) {
+    return true;
+  }
+
+  // Allow Cloudflare Pages & Render web origins when CORS_ORIGIN is not explicitly restricted
+  if (allowedOrigins.length === 0 && /^https:\/\/[a-z0-9-]+\.(pages\.dev|onrender\.com)$/i.test(origin)) {
+    return true;
+  }
+
+  return false;
+}
+
 app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || (!IS_PROD && origin === 'null')) return callback(null, true);
-      if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      if (!IS_PROD && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
-        return callback(null, true);
-      }
-      if (
-        allowedOrigins.some((pattern) => {
-          if (!pattern.startsWith('https://*.')) return false;
-          const suffix = pattern.slice('https://*'.length);
-          return origin.startsWith('https://') && origin.endsWith(suffix);
-        })
-      ) {
-        return callback(null, true);
-      }
-      return callback(new AppError('ORIGIN_NOT_ALLOWED', 'Origin not allowed by CORS policy.', 403));
-    },
-    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Accept']
+  cors((req, callback) => {
+    const origin = req.header('Origin');
+    if (isOriginAllowed(origin, req)) {
+      return callback(null, {
+        origin: true,
+        methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Accept']
+      });
+    }
+    return callback(new AppError('ORIGIN_NOT_ALLOWED', 'Origin not allowed by CORS policy.', 403));
   })
 );
 
