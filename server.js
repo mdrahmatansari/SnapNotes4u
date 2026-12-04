@@ -796,7 +796,7 @@ async function analyzeFrameLocally(imagePath, frameMeta, language) {
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    service: 'YouTube Video to Image PDF Generator API',
+    service: 'SnapNotes API',
     ffmpegConfigured: Boolean(ffmpegPath),
     browserCaptureAvailable: Boolean(findBrowserExecutable()),
     ocrEngine: 'tesseract.js-local',
@@ -1206,51 +1206,55 @@ async function runBrowserYouTubeCaptureJob(job) {
         const winEnd = Math.min(videoDuration - 0.5, Math.max(winStart + 10, currentWin.bufEnd - 1));
         for (let t = Math.max(winStart, Math.floor(currentWin.bufStart)); t <= winEnd; t += 4) {
           if (job.cancelled || rawCollected.length >= sceneLimit) break;
-          const actualTime = await firstPage.evaluate(
-            (targetSec) =>
-              new Promise((resolve) => {
-                const v = document.querySelector('video');
-                if (!v) return resolve(targetSec);
-                if (Math.abs(v.currentTime - targetSec) <= 0.8) {
-                  return requestAnimationFrame(() => requestAnimationFrame(() => resolve(v.currentTime)));
-                }
-                let settled = false;
-                const finish = () => {
-                  if (settled) return;
-                  settled = true;
-                  v.removeEventListener('seeked', finish);
-                  requestAnimationFrame(() => requestAnimationFrame(() => resolve(v.currentTime)));
-                };
-                v.addEventListener('seeked', finish);
-                setTimeout(finish, 1100);
-                v.currentTime = targetSec;
-              }),
-            t
-          );
-          await new Promise((r) => setTimeout(r, 60));
-          const rawShot = await currentWin.vHandle.screenshot({ type: 'jpeg', quality: 92 });
-          const metrics = await computeFrameMetrics(rawShot);
-          if (metrics.brightness < 3 && metrics.sharpness < 0.45) continue;
+          try {
+            const actualTime = await firstPage.evaluate(
+              (targetSec) =>
+                new Promise((resolve) => {
+                  const v = document.querySelector('video');
+                  if (!v) return resolve(targetSec);
+                  if (Math.abs(v.currentTime - targetSec) <= 0.8) {
+                    return requestAnimationFrame(() => requestAnimationFrame(() => resolve(v.currentTime)));
+                  }
+                  let settled = false;
+                  const finish = () => {
+                    if (settled) return;
+                    settled = true;
+                    v.removeEventListener('seeked', finish);
+                    requestAnimationFrame(() => requestAnimationFrame(() => resolve(v.currentTime)));
+                  };
+                  v.addEventListener('seeked', finish);
+                  setTimeout(finish, 1100);
+                  v.currentTime = targetSec;
+                }),
+              t
+            );
+            await new Promise((r) => setTimeout(r, 60));
+            const rawShot = await currentWin.vHandle.screenshot({ type: 'jpeg', quality: 92 });
+            const metrics = await computeFrameMetrics(rawShot);
+            if (metrics.brightness < 3 && metrics.sharpness < 0.45) continue;
 
-          const prev = rawCollected[rawCollected.length - 1];
-          const screenChanged = !prev || compareFrameBuffers(prev.gray36, metrics.gray36).changedRatio >= 0.055;
-          const isDup = rawCollected.some((p) => hammingDistance(p.dhash, metrics.dhash) <= 4);
-          if (!screenChanged || isDup || metrics.sharpness < 0.45) continue;
+            const prev = rawCollected[rawCollected.length - 1];
+            const screenChanged = !prev || compareFrameBuffers(prev.gray36, metrics.gray36).changedRatio >= 0.055;
+            const isDup = rawCollected.some((p) => hammingDistance(p.dhash, metrics.dhash) <= 4);
+            if (!screenChanged || isDup || metrics.sharpness < 0.45) continue;
 
-          const tempName = `raw_${String(orderCounter).padStart(4, '0')}.${ext}`;
-          const outInfo = await saveRawShot(rawShot, tempName);
-          rawCollected.push({
-            orderIdx: orderCounter++,
-            tempName,
-            width: outInfo.width,
-            height: outInfo.height,
-            sizeBytes: outInfo.size,
-            tsSec: Math.round(actualTime ?? t),
-            sharpness: metrics.sharpness,
-            dhash: metrics.dhash,
-            gray36: metrics.gray36,
-            reason: rawCollected.length === 0 ? 'Opening screen' : 'Screen change detected'
-          });
+            const tempName = `raw_${String(orderCounter).padStart(4, '0')}.${ext}`;
+            const outInfo = await saveRawShot(rawShot, tempName);
+            rawCollected.push({
+              orderIdx: orderCounter++,
+              tempName,
+              width: outInfo.width,
+              height: outInfo.height,
+              sizeBytes: outInfo.size,
+              tsSec: Math.round(actualTime ?? t),
+              sharpness: metrics.sharpness,
+              dhash: metrics.dhash,
+              gray36: metrics.gray36,
+              reason: rawCollected.length === 0 ? 'Opening screen' : 'Screen change detected'
+            });
+          } catch {
+            // Skip single transient seek/screenshot glitch without aborting job
+          }
         }
       }
       collected.push(...rawCollected);

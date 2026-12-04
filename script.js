@@ -28,6 +28,7 @@
     jobId: null,
     frames: [],
     isExtracting: false,
+    analyzeAbortController: null,
     pollTimer: null,
     activePreviewFrameId: null,
     generatedPdf: null,
@@ -163,6 +164,16 @@
     });
   });
 
+  document.querySelectorAll('a[href="#gallery-section"]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      if (els.gallerySection?.hidden) {
+        e.preventDefault();
+        showToast('Paste a YouTube link and click Extract Screenshots first.');
+        els.urlInput?.focus();
+      }
+    });
+  });
+
   document.querySelectorAll('[data-modal]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const d = document.getElementById(btn.dataset.modal);
@@ -255,7 +266,8 @@
   async function checkBackendHealth() {
     try {
       const h = await apiJson('/api/health');
-      els.modalApiStatus.textContent = `Online · FFmpeg ready · Local OCR (${h.ocrEngine || 'tesseract.js'}) · 0% AI API`;
+      const captureLabel = h.browserCaptureAvailable ? 'Browser capture ready' : 'Browser missing (set CHROME_PATH / Docker)';
+      els.modalApiStatus.textContent = `Online · ${captureLabel} · Local OCR (${h.ocrEngine || 'tesseract.js'}) · 0% AI API`;
     } catch {
       els.modalApiStatus.textContent = 'Backend unreachable.';
     }
@@ -353,10 +365,13 @@
     try {
       // 1-click automated extraction: fetches metadata & launches headless Chrome pure <video> capture
       state.isExtracting = true;
+      state.jobId = null;
+      state.analyzeAbortController = new AbortController();
       updateExtractionProgress(5, 'Fetching video details & starting automated video capture...');
 
       const resp = await apiJson('/api/extract-youtube', {
         method: 'POST',
+        signal: state.analyzeAbortController.signal,
         body: JSON.stringify({
           url: rawUrl,
           mode: opts.mode,
@@ -365,6 +380,7 @@
           maxFrames: opts.maxFrames
         })
       });
+      state.analyzeAbortController = null;
 
       const video = resp.video;
       state.videoInfo = video;
@@ -382,9 +398,14 @@
       state.jobId = resp.jobId;
       pollExtractionJob(resp.jobId, true);
     } catch (err) {
+      state.analyzeAbortController = null;
       state.isExtracting = false;
       els.extractionProgressPanel.hidden = true;
-      showError('Video Extraction Failed', err.message || 'Unable to analyze YouTube URL.');
+      if (err?.name === 'AbortError') {
+        showToast('Extraction cancelled.');
+      } else {
+        showError('Video Extraction Failed', err.message || 'Unable to analyze YouTube URL.');
+      }
     } finally {
       els.analyzeBtn.disabled = false;
       els.analyzeBtn.classList.remove('is-loading');
@@ -439,15 +460,23 @@
 
   function resetExtractionUi() {
     state.isExtracting = false;
+    state.analyzeAbortController = null;
     clearInterval(state.pollTimer);
     state.pollTimer = null;
   }
 
   function pollExtractionJob(jobId, directProgress = false) {
     clearInterval(state.pollTimer);
+    let pollFailures = 0;
+
     state.pollTimer = setInterval(async () => {
+      if (state.jobId !== jobId) {
+        clearInterval(state.pollTimer);
+        return;
+      }
       try {
         const job = await apiJson(`/api/jobs/${jobId}`);
+        pollFailures = 0;
         const uiPct = directProgress
           ? Math.round(job.progress || 0)
           : 25 + Math.round((job.progress || 0) * 0.75);
@@ -483,6 +512,10 @@
           showError('Extraction Error', job.error || 'Failed to capture frames from video.');
         }
       } catch (err) {
+        pollFailures += 1;
+        if (err.code !== 'HTTP_404' && err.code !== 'JOB_NOT_FOUND' && pollFailures < 3) {
+          return;
+        }
         clearInterval(state.pollTimer);
         resetExtractionUi();
         els.extractionProgressPanel.hidden = true;
@@ -492,9 +525,17 @@
   }
 
   async function cancelActiveExtraction() {
+    if (state.analyzeAbortController) {
+      state.analyzeAbortController.abort();
+      resetExtractionUi();
+      els.extractionProgressPanel.hidden = true;
+      return;
+    }
     if (state.jobId && state.isExtracting) {
+      const activeId = state.jobId;
+      state.jobId = null;
       try {
-        await apiJson(`/api/jobs/${state.jobId}/cancel`, { method: 'POST' });
+        await apiJson(`/api/jobs/${activeId}/cancel`, { method: 'POST' });
       } catch {}
       resetExtractionUi();
       els.extractionProgressPanel.hidden = true;
@@ -625,16 +666,24 @@
       btn.addEventListener('click', async () => {
         const frame = state.frames.find((f) => f.id === btn.dataset.downloadOne);
         if (!frame) return;
-        const resp = await fetch(apiUrl(frame.url));
-        const blob = await resp.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `screenshot-${frame.index}-${frame.timestampFormatted.replace(/:/g, '-')}.${
-          frame.mimeType === 'image/png' ? 'png' : 'jpg'
-        }`;
-        a.click();
-        URL.revokeObjectURL(url);
+        try {
+          const resp = await fetch(apiUrl(frame.url));
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `screenshot-${frame.index}-${frame.timestampFormatted.replace(/:/g, '-')}.${
+            frame.mimeType === 'image/png' ? 'png' : 'jpg'
+          }`;
+          a.style.display = 'none';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+        } catch (err) {
+          showError('Download Failed', err?.message || 'Unable to save screenshot.');
+        }
       });
     });
 
@@ -681,6 +730,7 @@
     if (!state.jobId || !frameIds.length) return;
     els.analyzeAllFramesBtn.disabled = true;
     els.analyzeAllFramesBtn.classList.add('is-loading');
+    if (els.previewAnalyzeBtn) els.previewAnalyzeBtn.disabled = true;
 
     try {
       showToast(`Analyzing ${frameIds.length} frame${frameIds.length > 1 ? 's' : ''}...`);
@@ -709,6 +759,7 @@
     } finally {
       els.analyzeAllFramesBtn.disabled = false;
       els.analyzeAllFramesBtn.classList.remove('is-loading');
+      if (els.previewAnalyzeBtn) els.previewAnalyzeBtn.disabled = false;
     }
   }
 
